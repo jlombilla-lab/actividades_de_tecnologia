@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Examen Simbología Técnica - 4º ESO</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --bg: #f4f7f9; --error: #e74c3c; --success: #27ae60; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; flex-direction: column; align-items: center; padding: 15px; margin: 0; }
+        
+        /* Pantalla de Inicio */
+        #setup-screen { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; margin-top: 50px; width: 90%; max-width: 400px; }
+        #setup-screen input { width: 80%; padding: 12px; margin: 20px 0; border: 2px solid #ddd; border-radius: 8px; font-size: 1.1rem; }
+
+        /* Juego (Oculto al inicio) */
+        #game-container { display: none; width: 100%; flex-direction: column; align-items: center; }
+        
+        .header { display: flex; justify-content: space-between; width: 95%; max-width: 1200px; align-items: center; background: white; padding: 10px 20px; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        #timer { font-size: 1.8rem; font-weight: bold; color: var(--error); }
+        
+        .symbol-pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; width: 95%; max-width: 1200px; background: #fff; padding: 15px; border-radius: 12px; border: 2px solid #ddd; margin-bottom: 20px; min-height: 90px; }
+        .drag-item { border: 2px solid var(--accent); border-radius: 6px; height: 65px; display: flex; justify-content: center; align-items: center; cursor: grab; background: white; }
+        .drag-item img { max-width: 85%; max-height: 85%; pointer-events: none; }
+
+        .grid-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 98%; max-width: 1300px; }
+        .drop-zone { background: white; border: 1px solid #bdc3c7; border-radius: 6px; min-height: 60px; display: flex; align-items: center; padding: 5px 10px; font-size: 0.9rem; color: #2c3e50; line-height: 1.2; }
+        .slot { width: 60px; height: 60px; border: 1px dashed #ccc; margin-right: 10px; flex-shrink: 0; display: flex; justify-content: center; align-items: center; border-radius: 4px; background: #fafafa; }
+        .slot img { max-width: 90%; max-height: 90%; }
+
+        .btn { padding: 12px 30px; border: none; border-radius: 8px; cursor: pointer; font-size: 1.1rem; font-weight: bold; color: white; transition: 0.3s; }
+        .btn-start { background: var(--accent); width: 100%; }
+        .btn-finish { background: var(--success); margin-top: 25px; }
+        
+        #result { margin-top: 20px; font-size: 1.4rem; text-align: center; display: none; padding: 20px; border-radius: 10px; background: white; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 80%; }
+    </style>
+</head>
+<body>
+
+    <!-- Pantalla de Inicio -->
+    <div id="setup-screen">
+        <h2>Examen de Tecnología</h2>
+        <p>Introduce tu nombre completo para comenzar:</p>
+        <input type="text" id="student-name" placeholder="Ej: Juan Pérez García">
+        <button class="btn btn-start" onclick="iniciarJuego()">Empezar Ejercicio</button>
+    </div>
+
+    <!-- Contenedor del Juego -->
+    <div id="game-container">
+        <div class="header">
+            <h1 id="welcome-msg">Alumno: </h1>
+            <div id="timer">03:00</div>
+        </div>
+
+        <div class="symbol-pool" id="pool" ondrop="dropToPool(event)" ondragover="allowDrop(event)"></div>
+        <div class="grid-container" id="definitions"></div>
+
+        <button id="btn-finish" class="btn btn-finish" onclick="finalizar()">Finalizar y Enviar Resultados</button>
+    </div>
+
+    <div id="result"></div>
+
+    <script>
+        const urlAppScript = "https://script.google.com/macros/s/AKfycbzlyNAUPiQVoDXeYvCmb7nC9Fz31rKHdFGS6FxeuXHJaN2cVMJ12EKxeYyQvHu2gEiS1Q/exec"; // REEMPLAZAR ESTO
+        const textos = {
+            1: "Válvula 2/2 con activación manual por mando con bloqueo y retorno mecánico por muelle.",
+            2: "Válvula 3/2 con activación manual por presión y retorno por muelle.",
+            3: "Válvula 2/2 con activación manual por mando con bloqueo y retorno mecánico por muelle.",
+            4: "Fuente de presión hidráulica.",
+            5: "Cilindro de simple efecto, retorno por esfuerzos externos.",
+            6: "Cilindro de simple efecto, retorno por muelle.",
+            7: "Cilindro de doble efecto, vástago simple.",
+            8: "Cilindro de doble efecto, doble vástago.",
+            9: "Motor neumático 2 sentidos de giro.",
+            10: "Motor hidráulico 1 sentido de giro.",
+            11: "Válvula 4/2 en posición normalmente cerrada.",
+            12: "Válvula 4/2.",
+            13: "Mando manual en general, pulsador",
+            14: "Pilotaje hidráulico con válvula de pilotaje",
+            15: "Muelle, control mecánico",
+            16: "Mando electromagnético con una bobina",
+            17: "Accionamiento con presión general"
+        };
+
+        let timeLeft = 180;
+        let gameActive = false;
+        let nombreAlumno = "";
+        let countdown;
+
+        function iniciarJuego() {
+            nombreAlumno = document.getElementById('student-name').value.trim();
+            if (nombreAlumno.length < 3) return alert("Por favor, introduce tu nombre.");
+            
+            document.getElementById('setup-screen').style.display = 'none';
+            document.getElementById('game-container').style.display = 'flex';
+            document.getElementById('welcome-msg').innerText = `Alumno: ${nombreAlumno}`;
+            
+            gameActive = true;
+            lanzarTimer();
+            generarTablero();
+        }
+
+        function generarTablero() {
+            const pool = document.getElementById('pool');
+            const grid = document.getElementById('definitions');
+            
+            for(let i=1; i<=17; i++) {
+                const item = document.createElement('div');
+                item.className = 'drag-item';
+                item.draggable = true;
+                item.id = `item-${i}`;
+                item.innerHTML = `<img src="img/${i}.jpg" onerror="this.parentElement.innerText='${i}'">`;
+                item.ondragstart = (e) => {
+                    if(!gameActive) return;
+                    e.dataTransfer.setData("text", e.target.id);
+                    e.dataTransfer.setData("parent", e.target.parentElement.id);
+                };
+                pool.appendChild(item);
+
+                const zone = document.createElement('div');
+                zone.className = 'drop-zone';
+                zone.id = `zone-${i}`;
+                zone.innerHTML = `<div class="slot" id="slot-${i}"></div><span>${textos[i]}</span>`;
+                zone.ondragover = (e) => e.preventDefault();
+                zone.ondrop = handleDrop;
+                grid.appendChild(zone);
+            }
+            // Mezclar pool
+            for (let i = pool.children.length; i >= 0; i--) pool.appendChild(pool.children[Math.random() * i | 0]);
+        }
+
+        function lanzarTimer() {
+            countdown = setInterval(() => {
+                if(!gameActive) return;
+                timeLeft--;
+                let m = Math.floor(timeLeft/60), s = timeLeft%60;
+                document.getElementById('timer').innerText = `${m}:${s<10?'0':''}${s}`;
+                if(timeLeft <= 0) finalizar(true);
+            }, 1000);
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const itemId = e.dataTransfer.getData("text");
+            const fromId = e.dataTransfer.getData("parent");
+            const slot = this.querySelector('.slot');
+            const item = document.getElementById(itemId);
+
+            if(slot.children.length > 0) {
+                document.getElementById(fromId).appendChild(slot.children[0]);
+            }
+            slot.appendChild(item);
+        }
+
+        function dropToPool(e) {
+            e.preventDefault();
+            const itemId = e.dataTransfer.getData("text");
+            document.getElementById('pool').appendChild(document.getElementById(itemId));
+        }
+
+        function finalizar(auto = false) {
+            gameActive = false;
+            clearInterval(countdown);
+            document.getElementById('btn-finish').disabled = true;
+
+            let aciertos = 0;
+            for(let i=1; i<=17; i++) {
+                const slot = document.getElementById(`slot-${i}`);
+                if(slot.children.length > 0 && slot.children[0].id === `item-${i}`) aciertos++;
+            }
+
+            const nota = ((aciertos/17)*10).toFixed(2);
+            
+            // Envío a Google
+            fetch(urlAppScript, {
+                method: "POST",
+                mode: "no-cors",
+                body: JSON.stringify({
+                    nombre: nombreAlumno,
+                    aciertos: aciertos,
+                    total: 17,
+                    nota: nota,
+                    tiempo: document.getElementById('timer').innerText
+                })
+            });
+
+            const resDiv = document.getElementById('result');
+            resDiv.style.display = 'block';
+            resDiv.innerHTML = `
+                <h2>${auto ? '¡TIEMPO AGOTADO!' : '¡EXAMEN ENVIADO!'}</h2>
+                <p>Buen trabajo, <b>${nombreAlumno}</b>.</p>
+                <p style="font-size: 2rem;">Nota: <span style="color:var(--success)">${nota} / 10</span></p>
+                <button class="btn btn-start" onclick="location.reload()">Reintentar</button>
+            `;
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
